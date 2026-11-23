@@ -51,21 +51,29 @@
 		]
 	},
 	"vars": {
-		// TEMPORARY PoC for ALL users: audio goes to Google (free-tier data-use terms apply).
-		// Switch to Whisper, using the same recording-language preference: set "false" and redeploy.
-		// GEMINI_API_KEY must be a Worker secret, never a plaintext var here.
-		"GEMINI_TRANSCRIBE_TEST": "true",
-		// Bot-wide UTC-day and UTC-month caps, including inference retries. Zero disables new inference.
+		// Primary transcriber is Whisper on Workers AI. Set "true" only for the
+		// Gemini experiment; it requires GEMINI_API_KEY as a Worker secret.
+		"GEMINI_TRANSCRIBE_TEST": "false",
+		// Scribe v3 is ElevenLabs' third-party model billed through AI Gateway
+		// Unified Billing at $0.003333/audio minute. Load AI Gateway credits and
+		// set this to "true" for the POC. Do not enable both experiments.
+		"SCRIBE_V3_TEST": "true",
+		"AI_GATEWAY_ID": "default",
+		// Bot-wide UTC-day and UTC-month emergency ceilings, including inference retries.
+		// These sit above normal traffic; per-user caps below are the limits users
+		// normally hit. Zero disables new inference.
 		// Audio minutes are estimated from Telegram metadata; unknown duration reserves 10 minutes.
-		"GLOBAL_DAILY_AUDIO_MINUTES": "1200",
-		"GLOBAL_DAILY_AI_CALLS": "1000",
+		// Whisper costs 46.63 neurons per audio minute (10k free/day ≈ 214 min), so
+		// these ceilings bound paid overage to roughly the $15-20/month target.
+		"GLOBAL_DAILY_AUDIO_MINUTES": "2400",
+		"GLOBAL_DAILY_AI_CALLS": "30000",
 		"GLOBAL_MONTHLY_AUDIO_MINUTES": "20000",
-		"GLOBAL_MONTHLY_AI_CALLS": "20000",
+		"GLOBAL_MONTHLY_AI_CALLS": "60000",
 		// Per-user fair-use caps, reset on the 1st (UTC).
-		"USER_MONTHLY_AUDIO_MINUTES": "60",
-		"USER_MONTHLY_TRANSCRIPTIONS": "100",
+		"USER_MONTHLY_AUDIO_MINUTES": "180",
+		"USER_MONTHLY_TRANSCRIPTIONS": "300",
 		"USER_MONTHLY_TRANSLATIONS": "200",
-		"USER_DAILY_TRANSCRIPTIONS": "10",
+		"USER_DAILY_TRANSCRIPTIONS": "20",
 		// Comma-separated Telegram user IDs that bypass per-user limits. Global caps still apply.
 		"ADMIN_USER_IDS": "300163778",
 		"BOT_INFO": {

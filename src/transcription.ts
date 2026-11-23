@@ -6,13 +6,16 @@ import { safeError } from './logging';
 import { accountForLongerAudio, hasDailyCapacity, reserveInference } from './quota';
 import { text as localizedText } from './messages';
 import { transcribeWithGemini } from './gemini';
+import { transcribeWithScribe } from './scribe';
 import { translateKeyboard } from './translation/keyboards';
 
 interface Progress { status: string; transcript: string | null; next_chunk: number; is_transcript: number }
 class PermanentError extends Error {}
 
 async function transcribe(env: BotEnv, api: Api, job: Job, setStage: (stage: string) => void): Promise<string> {
+	const scribeTest = env.SCRIBE_V3_TEST === 'true';
 	const geminiTest = env.GEMINI_TRANSCRIBE_TEST === 'true';
+	if (scribeTest && geminiTest) throw new Error('Enable only one experimental transcriber');
 	if (geminiTest && !env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is required for the Gemini experiment');
 	setStage('quota.preflight');
 	if (job.duration !== undefined && (!Number.isFinite(job.duration) || job.duration < 0 || job.duration > MAX_DURATION)) {
@@ -52,6 +55,13 @@ async function transcribe(env: BotEnv, api: Api, job: Job, setStage: (stage: str
 	setStage('quota.reserve');
 	const inferenceDay = new Date();
 	if (!await reserveInference(env, job, inferenceDay)) throw new PermanentError(localizedText(job.locale, 'dailyLimit'));
+	if (scribeTest) {
+		setStage('scribe.inference');
+		const result = await transcribeWithScribe(env.AI, audio, job, env.AI_GATEWAY_ID);
+		await accountForLongerAudio(env, job, result.duration, inferenceDay);
+		if (!result.text) throw new PermanentError(localizedText(job.locale, 'noSpeech'));
+		return result.text;
+	}
 	if (geminiTest) {
 		setStage('gemini.inference');
 		const text = await transcribeWithGemini(env.GEMINI_API_KEY!, audio, job);

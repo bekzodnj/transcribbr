@@ -41,7 +41,9 @@ export default {
 		const cutoff = new Date();
 		cutoff.setUTCMonth(cutoff.getUTCMonth() - 12);
 		await env.DB.batch([
-			env.DB.prepare('DELETE FROM daily_ai_usage WHERE day < ?1').bind(new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10)),
+			// Monthly global limits sum from the first of the current month, so daily
+			// rows must outlive the month. Keep the same 12-month window as users.
+			env.DB.prepare('DELETE FROM daily_ai_usage WHERE day < ?1').bind(cutoff.toISOString().slice(0, 10)),
 			env.DB.prepare('UPDATE jobs SET transcript = NULL WHERE created_at < ?1').bind(Date.now() - 86_400_000),
 			env.DB.prepare('DELETE FROM jobs WHERE created_at < ?1').bind(Date.now() - 7 * 86_400_000),
 			env.DB.prepare('DELETE FROM user_monthly_usage WHERE month < ?1').bind(cutoff.toISOString().slice(0, 7)),

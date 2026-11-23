@@ -30,5 +30,7 @@ export interface BotEnv {
 	USER_DAILY_TRANSCRIPTIONS?: string;
 	ADMIN_USER_IDS?: string;
 	GEMINI_TRANSCRIBE_TEST?: string;
+	SCRIBE_V3_TEST?: string;
+	AI_GATEWAY_ID?: string;
 	GEMINI_API_KEY?: string;
 }

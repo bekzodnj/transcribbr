@@ -15,19 +15,19 @@ function limit(value: string | undefined, fallback: number): number {
 
 export function quotaLimits(env: BotEnv) {
 	return {
-		seconds: limit(env.GLOBAL_DAILY_AUDIO_MINUTES, 1200) * 60,
-		calls: limit(env.GLOBAL_DAILY_AI_CALLS, 1000),
-		monthlySeconds: limit(env.GLOBAL_MONTHLY_AUDIO_MINUTES, 20000) * 60,
-		monthlyCalls: limit(env.GLOBAL_MONTHLY_AI_CALLS, 20000),
+		seconds: limit(env.GLOBAL_DAILY_AUDIO_MINUTES, 2_400) * 60,
+		calls: limit(env.GLOBAL_DAILY_AI_CALLS, 30_000),
+		monthlySeconds: limit(env.GLOBAL_MONTHLY_AUDIO_MINUTES, 20_000) * 60,
+		monthlyCalls: limit(env.GLOBAL_MONTHLY_AI_CALLS, 60_000),
 	};
 }
 
 export function userQuotaLimits(env: BotEnv) {
 	return {
-		seconds: limit(env.USER_MONTHLY_AUDIO_MINUTES, 60) * 60,
-		transcriptions: limit(env.USER_MONTHLY_TRANSCRIPTIONS, 100),
+		seconds: limit(env.USER_MONTHLY_AUDIO_MINUTES, 180) * 60,
+		transcriptions: limit(env.USER_MONTHLY_TRANSCRIPTIONS, 300),
 		translations: limit(env.USER_MONTHLY_TRANSLATIONS, 200),
-		dailyTranscriptions: limit(env.USER_DAILY_TRANSCRIPTIONS, 10),
+		dailyTranscriptions: limit(env.USER_DAILY_TRANSCRIPTIONS, 20),
 	};
 }
 

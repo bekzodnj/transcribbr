@@ -200,6 +200,23 @@ describe('consumer', () => {
 		expect(reply).toHaveBeenLastCalledWith(2, 'Gemini transcript', expect.anything());
 		expect(await db.prepare('SELECT inference_calls FROM daily_ai_usage').first('inference_calls')).toBe(1);
 	});
+	it('uses Scribe v3 when enabled and accounts for its billed duration', async () => {
+		const reply = mockTelegram();
+		run.mockResolvedValueOnce({ state: 'Completed', result: { text: ' Scribe transcript ', audio_duration_secs: 30 } });
+		const testBindings = { ...bindings, SCRIBE_V3_TEST: 'true', AI_GATEWAY_ID: 'test-gateway', GEMINI_TRANSCRIBE_TEST: 'false' };
+		const timedJob = { ...job, duration: 10 };
+		await submitJob(testBindings, timedJob);
+		const delivery = batch();
+		delivery.messages[0].body = timedJob;
+		await consume(delivery, testBindings);
+		expect(run).toHaveBeenCalledWith('elevenlabs/scribe-v3', {
+			file: 'data:audio/ogg;base64,T2dnUw==',
+			timestamps_granularity: 'none',
+			numbers_format: 'digits',
+		}, { gateway: { id: 'test-gateway' } });
+		expect(reply).toHaveBeenLastCalledWith(2, 'Scribe transcript', expect.anything());
+		expect(await db.prepare('SELECT reserved_seconds FROM daily_ai_usage').first('reserved_seconds')).toBe(30);
+	});
 	it('fails closed without a Gemini key before downloading or reserving inference', async () => {
 		mockTelegram();
 		vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -314,6 +331,18 @@ describe('global AI quota', () => {
 		const capped = { ...bindings, GLOBAL_MONTHLY_AI_CALLS: '1' };
 		expect(await reserveInference(capped, { ...job, duration: 1 }, new Date('2026-11-02T10:00:00Z'))).toBe(true);
 		expect(await reserveInference(capped, { ...job, duration: 1 }, new Date('2026-11-03T10:00:00Z'))).toBe(false);
+	});
+	it('retains current-month usage rows through scheduled cleanup', async () => {
+		const now = new Date();
+		const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
+		const stale = new Date(Date.UTC(now.getUTCFullYear() - 2, 0, 1)).toISOString().slice(0, 10);
+		await db.prepare(`INSERT INTO daily_ai_usage (day, reserved_seconds, inference_calls)
+			VALUES (?1, 60, 1), (?2, 60, 1)`).bind(monthStart, stale).run();
+		await worker.scheduled({} as ScheduledController, bindings);
+		expect(await db.prepare('SELECT COUNT(*) AS count FROM daily_ai_usage WHERE day = ?1')
+			.bind(monthStart).first('count')).toBe(1);
+		expect(await db.prepare('SELECT COUNT(*) AS count FROM daily_ai_usage WHERE day = ?1')
+			.bind(stale).first('count')).toBe(0);
 	});
 	it('resets on UTC day boundaries without needing cron', async () => {
 		const capped = { ...bindings, GLOBAL_DAILY_AI_CALLS: '1' };
