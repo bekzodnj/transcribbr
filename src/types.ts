@@ -17,6 +17,7 @@ export interface BotEnv {
 	BOT_TOKEN: string;
 	WEBHOOK_SECRET: string;
 	BOT_INFO: UserFromGetMe;
+	MINI_APP_URL?: string;
 	AI: Ai;
 	DB: D1Database;
 	TRANSCRIPTIONS: Queue<Job>;
@@ -27,10 +28,11 @@ export interface BotEnv {
 	USER_MONTHLY_AUDIO_MINUTES?: string;
 	USER_MONTHLY_TRANSCRIPTIONS?: string;
 	USER_MONTHLY_TRANSLATIONS?: string;
-	USER_DAILY_TRANSCRIPTIONS?: string;
+	USER_DAILY_AUDIO_MINUTES?: string;
 	ADMIN_USER_IDS?: string;
 	GEMINI_TRANSCRIBE_TEST?: string;
 	SCRIBE_V3_TEST?: string;
+	SCRIBE_V3_LANGUAGES?: string;
 	AI_GATEWAY_ID?: string;
 	GEMINI_API_KEY?: string;
 }

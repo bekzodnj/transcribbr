@@ -17,6 +17,9 @@ async function transcribe(env: BotEnv, api: Api, job: Job, setStage: (stage: str
 	const geminiTest = env.GEMINI_TRANSCRIBE_TEST === 'true';
 	if (scribeTest && geminiTest) throw new Error('Enable only one experimental transcriber');
 	if (geminiTest && !env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is required for the Gemini experiment');
+	const scribeLanguages = new Set((env.SCRIBE_V3_LANGUAGES ?? 'auto,uz')
+		.split(',').map((language) => language.trim()));
+	const useScribe = scribeTest && scribeLanguages.has(job.audioLanguage ?? 'auto');
 	setStage('quota.preflight');
 	if (job.duration !== undefined && (!Number.isFinite(job.duration) || job.duration < 0 || job.duration > MAX_DURATION)) {
 		throw new PermanentError(localizedText(job.locale, 'tooLong'));
@@ -55,7 +58,7 @@ async function transcribe(env: BotEnv, api: Api, job: Job, setStage: (stage: str
 	setStage('quota.reserve');
 	const inferenceDay = new Date();
 	if (!await reserveInference(env, job, inferenceDay)) throw new PermanentError(localizedText(job.locale, 'dailyLimit'));
-	if (scribeTest) {
+	if (useScribe) {
 		setStage('scribe.inference');
 		const result = await transcribeWithScribe(env.AI, audio, job, env.AI_GATEWAY_ID);
 		await accountForLongerAudio(env, job, result.duration, inferenceDay);

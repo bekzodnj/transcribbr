@@ -11,6 +11,7 @@ import russianMigration from '../migrations/0006_russian_preferences.sql?raw';
 import monthlyUsageMigration from '../migrations/0007_user_monthly_usage.sql?raw';
 import dailyCounterMigration from '../migrations/0008_user_daily_counter.sql?raw';
 import profileMigration from '../migrations/0009_user_profile.sql?raw';
+import dailyAudioMigration from '../migrations/0010_user_daily_audio.sql?raw';
 import worker from '../src/index';
 import { text, translationNotice } from '../src/messages';
 import { preferenceStore } from '../src/preferences';
@@ -42,7 +43,7 @@ async function callback(data: string, source: Record<string, unknown> = {}, cust
 beforeAll(async () => {
 	for (const sql of (jobsMigration + quotaMigration + preferencesMigration + translationsMigration
 		+ dropTranslationsMigration + russianMigration + monthlyUsageMigration + dailyCounterMigration
-		+ profileMigration).split(';').filter((sql) => sql.trim())) {
+		+ profileMigration + dailyAudioMigration).split(';').filter((sql) => sql.trim())) {
 		await db.prepare(sql).run();
 	}
 });

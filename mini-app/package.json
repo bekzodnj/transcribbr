@@ -1,0 +1,28 @@
+{
+	"name": "transcribbr-mini-app",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"engines": { "node": "^20.19.0 || >=22.12.0" },
+	"scripts": {
+		"prepare:tinyasr": "node scripts/prepare-tinyasr.mjs",
+		"dev": "vite",
+		"prebuild": "npm run prepare:tinyasr",
+		"build": "tsc --noEmit && vite build",
+		"preview": "vite preview",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"ogg-opus-decoder": "~1.6.13",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1"
+	},
+	"devDependencies": {
+		"@types/react": "^19.3.4",
+		"@types/react-dom": "^19.3.0",
+		"@vitejs/plugin-react": "^6.4.0",
+		"typescript": "^5.9.3",
+		"vite": "^8.4.6",
+		"vitest": "~4.1.0"
+	}
+}
