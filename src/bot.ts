@@ -1,4 +1,4 @@
-import { Bot, InlineKeyboard, type Context } from 'grammy';
+import { Bot, type Context } from 'grammy';
 import type { UserFromGetMe } from 'grammy/types';
 import { getAudio, MAX_BYTES, MAX_DURATION } from './audio';
 import { text, languageStatus, usageText, LOCALES, type AudioLanguage } from './messages';
@@ -19,8 +19,7 @@ const recordingLanguages: Record<string, AudioLanguage> = {
 type BotContext = Context & { preferences: Preferences };
 
 export function createBot(token: string, botInfo?: UserFromGetMe,
-	submit?: (job: Job) => Promise<boolean | string>, preferences?: PreferenceStore, env?: BotEnv,
-	miniAppUrl = env?.MINI_APP_URL) {
+	submit?: (job: Job) => Promise<boolean | string>, preferences?: PreferenceStore, env?: BotEnv) {
 	const bot = new Bot<BotContext>(token, { botInfo });
 	bot.use(async (ctx, next) => {
 		if (ctx.chat?.type !== 'private' || !ctx.from) return;
@@ -65,15 +64,6 @@ export function createBot(token: string, botInfo?: UserFromGetMe,
 		await syncCommandMenu(ctx.api, ctx.chat.id, ctx.preferences.locale);
 	});
 	bot.command('usage', showUsage);
-	const appUrl = miniAppUrl && URL.canParse(miniAppUrl) ? new URL(miniAppUrl) : undefined;
-	if (appUrl?.protocol === 'https:' && !appUrl.username && !appUrl.password) {
-		bot.command('transcribe', async (ctx) => {
-			const { locale } = ctx.preferences;
-			await ctx.reply(text(locale, 'localTranscription'), {
-				reply_markup: new InlineKeyboard().webApp(text(locale, 'openMiniApp'), appUrl.href),
-			});
-		});
-	}
 	bot.hears(LOCALES.map((locale) => text(locale, 'menuUsage')), showUsage);
 	bot.hears(LOCALES.map((locale) => text(locale, 'menuUi')), showUiLanguage);
 	bot.hears(LOCALES.map((locale) => text(locale, 'menuInput')), showInputLanguage);

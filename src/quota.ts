@@ -15,19 +15,19 @@ function limit(value: string | undefined, fallback: number): number {
 
 export function quotaLimits(env: BotEnv) {
 	return {
-		seconds: limit(env.GLOBAL_DAILY_AUDIO_MINUTES, 300) * 60,
-		calls: limit(env.GLOBAL_DAILY_AI_CALLS, 3_000),
-		monthlySeconds: limit(env.GLOBAL_MONTHLY_AUDIO_MINUTES, 3_000) * 60,
-		monthlyCalls: limit(env.GLOBAL_MONTHLY_AI_CALLS, 30_000),
+		seconds: limit(env.GLOBAL_DAILY_AUDIO_MINUTES, 2_400) * 60,
+		calls: limit(env.GLOBAL_DAILY_AI_CALLS, 30_000),
+		monthlySeconds: limit(env.GLOBAL_MONTHLY_AUDIO_MINUTES, 20_000) * 60,
+		monthlyCalls: limit(env.GLOBAL_MONTHLY_AI_CALLS, 60_000),
 	};
 }
 
 export function userQuotaLimits(env: BotEnv) {
 	return {
-		seconds: limit(env.USER_MONTHLY_AUDIO_MINUTES, 20) * 60,
-		transcriptions: limit(env.USER_MONTHLY_TRANSCRIPTIONS, 100),
-		translations: limit(env.USER_MONTHLY_TRANSLATIONS, 50),
-		dailySeconds: limit(env.USER_DAILY_AUDIO_MINUTES, 10) * 60,
+		seconds: limit(env.USER_MONTHLY_AUDIO_MINUTES, 180) * 60,
+		transcriptions: limit(env.USER_MONTHLY_TRANSCRIPTIONS, 300),
+		translations: limit(env.USER_MONTHLY_TRANSLATIONS, 200),
+		dailyTranscriptions: limit(env.USER_DAILY_TRANSCRIPTIONS, 20),
 	};
 }
 
@@ -101,28 +101,23 @@ export async function reserveTranslationCall(env: BotEnv, now = new Date()): Pro
 
 interface UserUsage {
 	audio_seconds: number; transcription_calls: number; translation_calls: number;
-	day: string; day_calls: number; day_seconds: number;
+	day: string; day_calls: number;
 }
 
 export async function userUsage(env: BotEnv, userId: number, now = new Date()): Promise<UserUsage> {
-	const row = await env.DB.prepare(`SELECT audio_seconds, transcription_calls, translation_calls, day, day_calls, day_seconds
+	const row = await env.DB.prepare(`SELECT audio_seconds, transcription_calls, translation_calls, day, day_calls
 		FROM user_monthly_usage WHERE user_id = ?1 AND month = ?2`)
 		.bind(userId, monthKey(now)).first<UserUsage>();
-	return row ?? { audio_seconds: 0, transcription_calls: 0, translation_calls: 0, day: '', day_calls: 0, day_seconds: 0 };
+	return row ?? { audio_seconds: 0, transcription_calls: 0, translation_calls: 0, day: '', day_calls: 0 };
 }
 
 export async function hasUserCapacity(env: BotEnv, job: Job, now = new Date()): Promise<boolean> {
 	const limits = userQuotaLimits(env);
 	const usage = await userUsage(env, job.userId, now);
+	const todayCalls = usage.day === dayKey(now) ? usage.day_calls : 0;
 	return usage.audio_seconds + reservationSeconds(job) <= limits.seconds
-		&& usage.transcription_calls < limits.transcriptions;
-}
-
-export async function hasUserDailyCapacity(env: BotEnv, job: Job, now = new Date()): Promise<boolean> {
-	const limits = userQuotaLimits(env);
-	const usage = await userUsage(env, job.userId, now);
-	const todaySeconds = usage.day === dayKey(now) ? usage.day_seconds : 0;
-	return todaySeconds + reservationSeconds(job) <= limits.dailySeconds;
+		&& usage.transcription_calls < limits.transcriptions
+		&& todayCalls < limits.dailyTranscriptions;
 }
 
 // Charges the per-user monthly allowance once, at admission.
@@ -130,20 +125,18 @@ export async function reserveUserTranscription(env: BotEnv, job: Job, now = new 
 	const limits = userQuotaLimits(env);
 	const seconds = reservationSeconds(job);
 	const result = await env.DB.prepare(`INSERT INTO user_monthly_usage
-			(user_id, month, audio_seconds, transcription_calls, day, day_calls, day_seconds)
-		SELECT ?1, ?2, ?3, 1, ?7, 1, ?3
-		WHERE ?3 <= ?4 AND ?3 <= ?6 AND ?5 > 0
+			(user_id, month, audio_seconds, transcription_calls, day, day_calls)
+		SELECT ?1, ?2, ?3, 1, ?7, 1
+		WHERE ?3 <= ?4 AND ?6 > 0
 		ON CONFLICT(user_id, month) DO UPDATE SET
 			audio_seconds = audio_seconds + ?3,
 			transcription_calls = transcription_calls + 1,
 			day = ?7,
-			day_calls = CASE WHEN day = ?7 THEN day_calls + 1 ELSE 1 END,
-			day_seconds = CASE WHEN day = ?7 THEN day_seconds + ?3 ELSE ?3 END
+			day_calls = CASE WHEN day = ?7 THEN day_calls + 1 ELSE 1 END
 		WHERE audio_seconds + ?3 <= ?4 AND transcription_calls < ?5
-			AND ?3 <= ?6
-			AND (day <> ?7 OR day_seconds + ?3 <= ?6)`)
+			AND (day <> ?7 OR day_calls < ?6)`)
 		.bind(job.userId, monthKey(now), seconds, limits.seconds, limits.transcriptions,
-			limits.dailySeconds, dayKey(now))
+			limits.dailyTranscriptions, dayKey(now))
 		.run();
 	return result.meta.changes === 1;
 }
@@ -172,10 +165,8 @@ export async function accountForLongerAudio(env: BotEnv, job: Job, actualSeconds
 		await env.DB.batch([
 			env.DB.prepare('UPDATE daily_ai_usage SET reserved_seconds = reserved_seconds + ?1 WHERE day = ?2')
 				.bind(extra, dayKey(day)),
-			env.DB.prepare(`UPDATE user_monthly_usage SET audio_seconds = audio_seconds + ?1,
-				day_seconds = CASE WHEN day = ?4 THEN day_seconds + ?1 ELSE day_seconds END
-				WHERE user_id = ?2 AND month = ?3`)
-				.bind(extra, job.userId, monthKey(day), dayKey(day)),
+			env.DB.prepare('UPDATE user_monthly_usage SET audio_seconds = audio_seconds + ?1 WHERE user_id = ?2 AND month = ?3')
+				.bind(extra, job.userId, monthKey(day)),
 		]);
 	}
 }

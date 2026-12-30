@@ -58,23 +58,22 @@
 		// Unified Billing at $0.003333/audio minute. Load AI Gateway credits and
 		// set this to "true" for the POC. Do not enable both experiments.
 		"SCRIBE_V3_TEST": "true",
-		"SCRIBE_V3_LANGUAGES": "auto,uz",
 		"AI_GATEWAY_ID": "default",
 		// Bot-wide UTC-day and UTC-month emergency ceilings, including inference retries.
 		// These sit above normal traffic; per-user caps below are the limits users
 		// normally hit. Zero disables new inference.
 		// Audio minutes are estimated from Telegram metadata; unknown duration reserves 10 minutes.
-		// Plan A: $10 ≈ 3,000 Scribe minutes = 150 users × 20 min/month.
-		// The monthly cap is the hard budget; no Scribe-specific fallback yet.
-		"GLOBAL_DAILY_AUDIO_MINUTES": "300",
-		"GLOBAL_DAILY_AI_CALLS": "3000",
-		"GLOBAL_MONTHLY_AUDIO_MINUTES": "3000",
-		"GLOBAL_MONTHLY_AI_CALLS": "30000",
+		// Whisper costs 46.63 neurons per audio minute (10k free/day ≈ 214 min), so
+		// these ceilings bound paid overage to roughly the $15-20/month target.
+		"GLOBAL_DAILY_AUDIO_MINUTES": "2400",
+		"GLOBAL_DAILY_AI_CALLS": "30000",
+		"GLOBAL_MONTHLY_AUDIO_MINUTES": "20000",
+		"GLOBAL_MONTHLY_AI_CALLS": "60000",
 		// Per-user fair-use caps, reset on the 1st (UTC).
-		"USER_MONTHLY_AUDIO_MINUTES": "20",
-		"USER_MONTHLY_TRANSCRIPTIONS": "100",
-		"USER_MONTHLY_TRANSLATIONS": "50",
-		"USER_DAILY_AUDIO_MINUTES": "10",
+		"USER_MONTHLY_AUDIO_MINUTES": "180",
+		"USER_MONTHLY_TRANSCRIPTIONS": "300",
+		"USER_MONTHLY_TRANSLATIONS": "200",
+		"USER_DAILY_TRANSCRIPTIONS": "20",
 		// Comma-separated Telegram user IDs that bypass per-user limits. Global caps still apply.
 		"ADMIN_USER_IDS": "300163778",
 		"BOT_INFO": {

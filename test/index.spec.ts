@@ -10,7 +10,6 @@ import russianMigration from '../migrations/0006_russian_preferences.sql?raw';
 import monthlyUsageMigration from '../migrations/0007_user_monthly_usage.sql?raw';
 import dailyCounterMigration from '../migrations/0008_user_daily_counter.sql?raw';
 import profileMigration from '../migrations/0009_user_profile.sql?raw';
-import dailyAudioMigration from '../migrations/0010_user_daily_audio.sql?raw';
 import worker from '../src/index';
 import { createBot } from '../src/bot';
 import { getAudio, splitTranscript } from '../src/audio';
@@ -28,7 +27,6 @@ const db = (env as unknown as BotEnv).DB;
 const send = vi.fn().mockResolvedValue(undefined);
 const run = vi.fn().mockResolvedValue({ text: 'Salom! Hello!', transcription_info: { duration: 2 } });
 const bindings = { ...env, DB: db, BOT_TOKEN: '123:test', WEBHOOK_SECRET: 'test-secret', GEMINI_TRANSCRIBE_TEST: 'false',
-	SCRIBE_V3_TEST: 'false', SCRIBE_V3_LANGUAGES: 'auto,uz',
 	TRANSCRIPTIONS: { send }, AI: { run } } as unknown as BotEnv;
 
 function batch(queue = 'transcribbr-transcriptions') {
@@ -39,7 +37,7 @@ function batch(queue = 'transcribbr-transcriptions') {
 beforeAll(async () => {
 	for (const sql of (migration + quotaMigration + preferencesMigration + translationsMigration
 		+ dropTranslationsMigration + russianMigration + monthlyUsageMigration + dailyCounterMigration
-		+ profileMigration + dailyAudioMigration).split(';').filter((sql) => sql.trim())) await db.prepare(sql).run();
+		+ profileMigration).split(';').filter((sql) => sql.trim())) await db.prepare(sql).run();
 });
 beforeEach(async () => {
 	vi.spyOn(Api.prototype, 'sendChatAction').mockResolvedValue(true);
@@ -56,29 +54,6 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('webhook', () => {
-	it('opens the configured Mini App in private chats without queueing audio', async () => {
-		const reply = vi.spyOn(Api.prototype, 'sendMessage').mockResolvedValue({ message_id: 9 } as TelegramMessage.TextMessage);
-		const privateChat = { id: 2, type: 'private', first_name: 'Test' };
-		const groupChat = { id: -2, type: 'group', title: 'Test group' };
-		const url = 'https://mini-app.example.com/';
-		for (const chat of [privateChat, groupChat]) {
-			const response = await worker.fetch(new Request('https://bot/webhook', {
-				method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': 'test-secret' },
-				body: JSON.stringify({
-					update_id: 50 + chat.id,
-					message: { message_id: 3, date: 1, chat, from: { id: 2, is_bot: false, first_name: 'Test' },
-						text: '/transcribe', entities: [{ type: 'bot_command', offset: 0, length: 11 }] },
-				}),
-			}), { ...bindings, MINI_APP_URL: url });
-			expect(response.status).toBe(200);
-		}
-		expect(reply).toHaveBeenCalledTimes(1);
-		expect(reply).toHaveBeenCalledWith(2, text('en', 'localTranscription'), expect.objectContaining({
-			reply_markup: expect.objectContaining({ inline_keyboard: [[{ text: text('en', 'openMiniApp'), web_app: { url } }]] }),
-		}), undefined);
-		expect(send).not.toHaveBeenCalled();
-	});
-
 	it('accepts an authenticated forwarded voice update without running inference in the webhook', async () => {
 		const reply = vi.spyOn(Api.prototype, 'sendMessage').mockResolvedValue({ message_id: 9 } as TelegramMessage.TextMessage);
 		const update = {
@@ -138,12 +113,11 @@ describe('job admission', () => {
 		expect(send).not.toHaveBeenCalled();
 	});
 	it('limits each user to five jobs per minute', async () => {
-		for (let id = 1; id <= 5; id++) expect(await submitJob(bindings, { ...job, id, duration: 1 })).toBe(true);
-		expect(await submitJob(bindings, { ...job, id: 6, duration: 1 })).toBe(false);
-		expect(await submitJob(bindings, { ...job, id: 7, userId: 99, duration: 1 })).toBe(true);
+		for (let id = 1; id <= 5; id++) expect(await submitJob(bindings, { ...job, id })).toBe(true);
+		expect(await submitJob(bindings, { ...job, id: 6 })).toBe(false);
+		expect(await submitJob(bindings, { ...job, id: 7, userId: 99 })).toBe(true);
 	});
-	it('caps each user monthly by transcriptions, audio minutes, and daily audio', async () => {
-		const byCount = { ...bindings, USER_MONTHLY_TRANSCRIPTIONS: '1' };
+	it('caps each user monthly by transcriptions, audio minutes, and daily jobs', async () => {		const byCount = { ...bindings, USER_MONTHLY_TRANSCRIPTIONS: '1' };
 		expect(await submitJob(byCount, { ...job, id: 10 })).toBe(true);
 		expect(await submitJob(byCount, { ...job, id: 11 })).toBe(USER_LIMIT_MESSAGE);
 		await db.prepare('DELETE FROM jobs').run();
@@ -156,9 +130,9 @@ describe('job admission', () => {
 		await db.prepare('DELETE FROM jobs').run();
 		await db.prepare('DELETE FROM user_monthly_usage').run();
 		send.mockClear();
-		const byDay = { ...bindings, USER_DAILY_AUDIO_MINUTES: '1' };
-		expect(await submitJob(byDay, { ...job, id: 30, duration: 60 })).toBe(true);
-		expect(await submitJob(byDay, { ...job, id: 31, duration: 60 })).toBe(DAILY_LIMIT_MESSAGE);
+		const byDay = { ...bindings, USER_DAILY_TRANSCRIPTIONS: '1' };
+		expect(await submitJob(byDay, { ...job, id: 30 })).toBe(true);
+		expect(await submitJob(byDay, { ...job, id: 31 })).toBe(USER_LIMIT_MESSAGE);
 		expect(await db.prepare('SELECT COUNT(*) AS count FROM jobs').first('count')).toBe(1);
 		expect(send).toHaveBeenCalledTimes(1);
 	});
@@ -242,29 +216,6 @@ describe('consumer', () => {
 		}, { gateway: { id: 'test-gateway' } });
 		expect(reply).toHaveBeenLastCalledWith(2, 'Scribe transcript', expect.anything());
 		expect(await db.prepare('SELECT reserved_seconds FROM daily_ai_usage').first('reserved_seconds')).toBe(30);
-	});
-	it.each(['en', 'ru'] as const)('routes explicit %s audio to Whisper while Scribe is enabled', async (audioLanguage) => {
-		mockTelegram();
-		const testBindings = { ...bindings, SCRIBE_V3_TEST: 'true', SCRIBE_V3_LANGUAGES: 'auto,uz', AI_GATEWAY_ID: 'test-gateway' };
-		const localizedJob: Job = { ...job, id: audioLanguage === 'en' ? 100 : 101, audioLanguage };
-		await submitJob(testBindings, localizedJob);
-		const delivery = batch();
-		delivery.messages[0].body = localizedJob;
-		await consume(delivery, testBindings);
-		expect(run).toHaveBeenCalledWith('@cf/openai/whisper-large-v3-turbo', expect.anything());
-		expect(run).not.toHaveBeenCalledWith('elevenlabs/scribe-v3', expect.anything(), expect.anything());
-	});
-	it('passes explicit Uzbek audio to Scribe', async () => {
-		mockTelegram();
-		run.mockResolvedValueOnce({ state: 'Completed', result: { text: 'Scribe uz', audio_duration_secs: 5 } });
-		const testBindings = { ...bindings, SCRIBE_V3_TEST: 'true', SCRIBE_V3_LANGUAGES: 'auto,uz', AI_GATEWAY_ID: 'test-gateway' };
-		const localizedJob: Job = { ...job, id: 102, audioLanguage: 'uz' };
-		await submitJob(testBindings, localizedJob);
-		const delivery = batch();
-		delivery.messages[0].body = localizedJob;
-		await consume(delivery, testBindings);
-		expect(run).toHaveBeenCalledWith('elevenlabs/scribe-v3',
-			expect.objectContaining({ language_code: 'uz' }), { gateway: { id: 'test-gateway' } });
 	});
 	it('fails closed without a Gemini key before downloading or reserving inference', async () => {
 		mockTelegram();
@@ -436,9 +387,9 @@ describe('global AI quota', () => {
 	});
 	it('limits the global pending backlog independently of user IDs', async () => {
 		for (let id = 1; id <= 50; id++) {
-			expect(await submitJob(bindings, { ...job, id, userId: id, duration: 1 })).toBe(true);
+			expect(await submitJob(bindings, { ...job, id, userId: id })).toBe(true);
 		}
-		expect(await submitJob(bindings, { ...job, id: 51, userId: 51, duration: 1 })).toBe(false);
+		expect(await submitJob(bindings, { ...job, id: 51, userId: 51 })).toBe(false);
 	});
 });
 
